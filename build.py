@@ -1,5 +1,5 @@
 """Maakt ontbrekende mp3's en bouwt de podcastfeed in site/."""
-import html, os, pathlib, re, shutil, subprocess, sys
+import hashlib, html, os, pathlib, re, shutil, subprocess, sys
 from datetime import datetime, timezone
 from email.utils import format_datetime
 
@@ -8,6 +8,42 @@ BASE = os.environ["BASE_URL"].rstrip("/")
 KEEP = 52  # aantal afleveringen in de feed
 ROOT = pathlib.Path(__file__).parent
 SITE = ROOT / "site"
+
+# Alleen voor de stem: de tekst en notities houden de gewone spelling.
+# Links het woord, rechts de klanken (IPA). Langste woorden gaan voor.
+UITSPRAAK = {
+    "Workday": "ʋˈɵrkdeː", "Sana": "sˈaːnaː", "headless": "hˈɛtlɛs",
+    "Extend": "ɛkstˈɛnt", "Orchestrate": "ˈɔrkəstreːt",
+    "agents": "ˈeːdʒənts", "agent": "ˈeːdʒənt",
+    "API's": "aːpeːˈis", "API": "aːpeːˈi", "AI": "eːˈɑj", "cv's": "seːvˈeːs",
+    "Aneel": "ɑnˈil", "Bhusri": "bˈusri", "Barclays": "bˈɑrkleːs",
+    "Flex Credits": "flˈɛks krˈɛdɪts", "Pleasanton Weekly": "plˈɛzəntən ʋˈikli",
+    "Candidate Skills Match": "kˈɛndideːt skˈɪls mˈɛtʃ",
+    "HiredScore": "hˈɑjərt skˈoːr",
+}
+_WOORDEN = re.compile(r"(?<!\w)(" + "|".join(
+    re.escape(w) for w in sorted(UITSPRAAK, key=len, reverse=True)) + r")(?!\w)([.,:;?!]?)")
+
+def spoken(text):
+    # Een zin per regel en leestekens binnen het blok: Piper slikt anders
+    # de pauze na een vastgelegd woord in.
+    text = re.sub(r"(?<=[.?!])\s+", "\n", text.replace("\u2019", "'"))
+    return _WOORDEN.sub(lambda m: f"[[ {UITSPRAAK[m[1]]}{m[2]} ]]", text)
+
+def audio_file(stem, script, newest):
+    """Nieuwste aflevering opnieuw maken als tekst, stem of uitspraak wijzigt."""
+    text = spoken(script)
+    digest = hashlib.sha256(f"{VOICE}\n{text}".encode()).hexdigest()[:8]
+    mp3 = ROOT / "audio" / f"{stem}-{digest}.mp3"
+    old = [p for p in sorted((ROOT / "audio").glob(f"{stem}*.mp3")) if p != mp3]
+    if mp3.exists():
+        return mp3
+    if old and not newest:
+        return old[-1]
+    make_audio(text, mp3)
+    for p in old:
+        p.unlink()
+    return mp3
 
 def parse(path):
     m = re.fullmatch(r"# (.+?)\n+## Script\n+(.+?)\n+## Bronnen\n+(.+)",
@@ -36,12 +72,11 @@ def main():
     (SITE / "audio").mkdir(parents=True)
     (ROOT / "audio").mkdir(exist_ok=True)
     items = []
-    for ep in sorted((ROOT / "episodes").glob("*.md"), reverse=True)[:KEEP]:
+    episodes = sorted((ROOT / "episodes").glob("*.md"), reverse=True)[:KEEP]
+    for ep in episodes:
         date = datetime.strptime(ep.stem, "%Y-%m-%d").replace(hour=4, tzinfo=timezone.utc)
         title, script, notes = parse(ep)
-        mp3 = ROOT / "audio" / f"{ep.stem}.mp3"
-        if not mp3.exists():
-            make_audio(script, mp3)
+        mp3 = audio_file(ep.stem, script, ep == episodes[0])
         shutil.copy(mp3, SITE / "audio")
         items.append(f"""<item><title>{html.escape(title)}</title>
 <description>{html.escape(notes)}</description>
