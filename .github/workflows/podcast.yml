@@ -16,7 +16,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     env:
-      VOICE: nl_NL-ronnie-medium
+      VOICE: nl_NL-pim-medium
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
