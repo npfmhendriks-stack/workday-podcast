@@ -1,5 +1,5 @@
 """Maakt ontbrekende mp3's en bouwt de podcastfeed in site/."""
-import hashlib, html, os, pathlib, re, shutil, subprocess, sys
+import hashlib, html, os, pathlib, re, shutil, subprocess, sys, urllib.request
 from datetime import datetime, timezone
 from email.utils import format_datetime
 
@@ -30,8 +30,40 @@ def spoken(text):
     text = re.sub(r"(?<=[.?!])\s+", "\n", text.replace("\u2019", "'"))
     return _WOORDEN.sub(lambda m: f"[[ {UITSPRAAK[m[1]]}{m[2]} ]]", text)
 
+AUDIO_HOST = "https://elevenlabsusercontent.com/"
+
+def recorded_audio(stem):
+    """Kant-en-klare opname: episodes/<datum>.url bevat een tijdelijke link."""
+    link = ROOT / "episodes" / f"{stem}.url"
+    if not link.exists():
+        return None
+    url = link.read_text(encoding="utf-8").strip()
+    digest = hashlib.sha256(url.split("?")[0].encode()).hexdigest()[:8]
+    mp3 = ROOT / "audio" / f"{stem}-emma-{digest}.mp3"
+    if mp3.exists():
+        return mp3
+    raw = mp3.with_suffix(".download")
+    try:
+        if not url.startswith(AUDIO_HOST):
+            raise ValueError("onverwacht adres")
+        with urllib.request.urlopen(url, timeout=60) as r:
+            raw.write_bytes(r.read())
+        normalize(raw, mp3)
+    except Exception as e:
+        print(f"::warning::{stem}: opname niet opgehaald ({e}), Piper gebruikt")
+        mp3.unlink(missing_ok=True)
+        return None
+    finally:
+        raw.unlink(missing_ok=True)
+    for p in (ROOT / "audio").glob(f"{stem}-*.mp3"):
+        if p != mp3:
+            p.unlink()
+    return mp3
+
 def audio_file(stem, script, newest):
     """Nieuwste aflevering opnieuw maken als tekst, stem of uitspraak wijzigt."""
+    if recorded := recorded_audio(stem):
+        return recorded
     text = spoken(script)
     digest = hashlib.sha256(f"{VOICE}\n{text}".encode()).hexdigest()[:8]
     mp3 = ROOT / "audio" / f"{stem}-{digest}.mp3"
@@ -57,10 +89,13 @@ def make_audio(text, mp3):
     subprocess.run([sys.executable, "-m", "piper", "-m", VOICE, "--data-dir",
                     str(ROOT / "voices"), "-f", str(wav)],
                    input=text, text=True, encoding="utf-8", check=True)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav),
+    normalize(wav, mp3)
+    wav.unlink()
+
+def normalize(source, mp3):
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(source),
                     "-af", "loudnorm=I=-16:TP=-1.5", "-ar", "44100",
                     "-b:a", "96k", str(mp3)], check=True)
-    wav.unlink()
 
 def seconds(mp3):
     out = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
@@ -87,7 +122,7 @@ def main():
     (SITE / "feed.xml").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
 <title>Workday-update</title><link>{BASE}/</link><language>nl</language>
-<description>Wekelijkse update over Workday, gemaakt met AI op basis van openbare bronnen. Geen publicatie van Workday.</description>
+<description>Wekelijkse update over Workday, gemaakt met AI op basis van openbare bronnen. Geen publicatie van Workday. Stem deels van ElevenLabs (elevenlabs.io).</description>
 <itunes:block>Yes</itunes:block><itunes:explicit>false</itunes:explicit>
 {chr(10).join(items)}
 </channel></rss>
