@@ -18,8 +18,15 @@ SELECTIE
   Workday-event: maximaal 3 volwaardige onderwerpen, het belangrijkste eerst.
 - Weinig nieuws: zeg dat en houd het bij één alinea. Vul nooit op en verzin
   niets.
-- Voorrang hebben integraties en Extend, security en identity, AI en agents,
-  en releases. Sla beurskoersen, klantverhalen en marketing over.
+- Voorrang hebben:
+  1. product en platform: HCM, Financials, Planning, Strategic Sourcing, Extend;
+  2. integraties, API's en architectuur: REST, SOAP, webhooks, security,
+     identity & access;
+  3. Workday AI, AI-agents en samenwerkingen met cloudproviders of partners;
+  4. grote publieke of Europese implementaties, compliance en soevereiniteit
+     (EU-dataopslag, GDPR, DORA).
+- Sla HR-opinie, vacatures, koersberichten zonder productimpact en marketing
+  over.
 - Maak duidelijk of iets beschikbaar, aangekondigd of verwacht is.
 
 SCRIPT
