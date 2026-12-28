@@ -1,0 +1,4 @@
+Proefrun 2026-12-28: GESLAAGD
+- Repository gecloned en bijgewerkt (branch main).
+- Stem OlBRrVAItyi00MuGMbna gevonden met creative_list_voices: "Emma - Calm, Clear and Confident" (nl).
+- Geen aflevering gemaakt, geen ElevenLabs-credits gebruikt.
